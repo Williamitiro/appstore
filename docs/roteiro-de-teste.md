@@ -1,96 +1,117 @@
-# Roteiro da prova técnica (custo zero)
+# Como testar o app no seu iPhone (passo a passo, sem gastar nada)
 
-**Objetivo:** confirmar, num iPhone real, que o iOS envia fotos novas para o notebook **sozinho, com o app fechado**, pela rede de casa.
+## Primeiro, o que é cada coisa
 
-**Custo:** zero. Sem Mac, sem conta paga da Apple.
+- **O que estamos testando:** se o iPhone manda as fotos novas para o notebook **sozinho**, com o app fechado, pelo Wi-Fi de casa. Se funcionar, a ideia do app para a App Store se prova.
+- **Receptor:** um programinha que roda no notebook e recebe as fotos. É a janela preta que você já abriu e que mostra "Receptor ligado". Ele guarda as fotos em `C:\dev\sync-iphone-pc\_local\backups\fotos-recebidas`.
+- **SyncPC.ipa:** é o **instalador do app de iPhone**, como um `.exe` é o instalador de um programa no Windows. Eu já o gerei e ele está no notebook, em `C:\dev\sync-iphone-pc\_local\artifacts\SyncPC.ipa`.
+- **Por que não instalar pela App Store:** o app ainda não está lá. Para publicar, a Apple cobra US$ 99 por ano. Para testar no seu próprio iPhone, a Apple deixa instalar de graça usando o seu Apple ID normal. O app instalado assim funciona por 7 dias; depois é só instalar de novo.
+- **Sideloadly:** programa grátis para Windows que pega o `.ipa`, assina com o seu Apple ID e instala no iPhone pelo cabo. Ele faz a parte que um Mac faria. Site: sideloadly.io.
+- **Impactor:** outro programa que faz a mesma coisa, de código aberto. Só use se o Sideloadly der erro.
 
 ## Antes de começar
 
-- **iPhone com iOS 26.5 ou mais novo.** Veja em Ajustes > Geral > Sobre > Versão do iOS. Se for mais antigo, atualize antes.
-- **iPhone e notebook no mesmo Wi-Fi.**
-- **Python no notebook:** já está instalado (3.12).
-- **iTunes baixado do site da Apple** (apple.com/itunes), não o da Microsoft Store. O Sideloadly precisa dele para enxergar o iPhone pelo cabo.
+1. **Versão do iPhone.** Ajustes > Geral > Sobre > Versão do iOS. Precisa ser **26.5 ou mais nova**. Se não for, atualize em Ajustes > Geral > Atualização de Software.
+2. **Mesmo Wi-Fi.** O iPhone e o notebook precisam estar na mesma rede de casa.
+3. **Cabo** para ligar o iPhone no notebook.
 
-## Passo 1: ligar o receptor no notebook
+## Passo 1: deixar o receptor ligado (já feito)
 
-```powershell
-cd C:\dev\sync-iphone-pc
-python receptor\receptor.py
+A janela que você abriu é o receptor. **Deixe-a aberta** durante todo o teste.
+
+Ela mostrou estes endereços:
+
+```
+100.111.53.41:8787   ← é o Tailscale, não use
+172.27.0.1:8787      ← é uma rede interna do Windows, não use
+192.168.1.10:8787    ← ESTE é o notebook no Wi-Fi de casa
 ```
 
-A janela mostra os endereços do notebook. Use o que começa com `192.168.`, por exemplo `192.168.0.41:8787`. Deixe a janela aberta.
+**Anote `192.168.1.10:8787`.** É ele que você vai digitar no iPhone.
 
-Na primeira vez, o Windows pergunta se o Python pode usar a rede. Marque **Redes privadas** e confirme.
+Se o Windows abrir uma janela perguntando se o Python pode usar a rede, marque **Redes privadas** e clique em Permitir.
 
-Confira também que o Wi-Fi de casa está como rede **Privada**: Configurações > Rede e Internet > Wi-Fi > nome da rede > Tipo de perfil de rede.
+## Passo 2: instalar o iTunes e o iCloud do site da Apple
 
-Se o iPhone não achar o notebook, crie a regra do firewall abrindo o PowerShell como administrador:
+O Sideloadly precisa deles para enxergar o iPhone pelo cabo. **Têm que ser as versões do site da Apple, não as da Microsoft Store.** Se você já tem as da Microsoft Store, desinstale-as primeiro.
 
-```powershell
-New-NetFirewallRule -DisplayName "Receptor Sync PC" -Direction Inbound -Protocol TCP -LocalPort 8787 -Profile Private -Action Allow
-```
+1. iTunes: apple.com/br/itunes. Na página, procure o link de download para Windows **fora** da Microsoft Store.
+2. iCloud para Windows: o Sideloadly mostra o link certo na primeira vez que abre, se faltar.
+3. Reinicie o notebook depois de instalar.
 
-## Passo 2: baixar o app compilado
+## Passo 3: instalar o Sideloadly
 
-1. Abra o repositório no GitHub, aba **Actions**, fluxo **ios**, a última execução com ✓ verde.
-2. Em **Artifacts**, baixe `SyncPC-ipa`. Vem um .zip com o `SyncPC.ipa` dentro.
-3. Extraia para `C:\dev\sync-iphone-pc\_local\artifacts\`.
+1. Abra **sideloadly.io** e baixe a versão para Windows.
+2. Instale como qualquer programa: avançar, avançar, concluir.
 
-## Passo 3: instalar no iPhone com o Apple ID grátis
+## Passo 4: instalar o app no iPhone
 
-**Opção A, Sideloadly** (sideloadly.io):
-1. Ligue o iPhone no notebook pelo cabo e toque em "Confiar".
-2. Arraste o `SyncPC.ipa` para o Sideloadly.
-3. Digite o seu Apple ID e clique em Start. A senha vai só para a Apple.
+1. Ligue o iPhone no notebook pelo cabo.
+2. No iPhone vai aparecer **"Confiar neste computador?"**. Toque em **Confiar** e digite o código do iPhone.
+3. Abra o Sideloadly. No campo de cima ele deve mostrar o nome do seu iPhone.
+4. Arraste o arquivo `C:\dev\sync-iphone-pc\_local\artifacts\SyncPC.ipa` para dentro da janela do Sideloadly. O arquivo também pode ser escolhido clicando no ícone do IPA.
+5. No campo **Apple account**, digite o e-mail do seu Apple ID.
+6. Clique em **Start**.
+7. Ele pede a **senha do Apple ID**. Você digita lá, no Sideloadly; a senha vai para a Apple. Se a Apple mandar um código de verificação para o iPhone, digite o código também.
+8. Espere aparecer **"Done"** na parte de baixo da janela.
 
-**Opção B, Impactor** (github.com/claration/impactor): é de código aberto. Os passos são parecidos.
+**Se der erro aqui:** tire um print da janela do Sideloadly ou copie a mensagem e me mande. Esse erro também é um resultado do teste: mostra se a conta grátis aceita esse tipo de app.
 
-**Depois de instalar, no iPhone:**
-1. Ajustes > Privacidade e Segurança > **Modo de Desenvolvedor** > ligar e reiniciar. O iOS só mostra essa opção depois que um app de desenvolvedor é instalado.
-2. Ajustes > Geral > VPN e Gerenciamento de Dispositivo > tocar no seu Apple ID > **Confiar**.
+## Passo 5: liberar o app no iPhone
 
-**Limites da conta grátis:** o app funciona por 7 dias; depois, reinstale. O máximo é 3 apps instalados desse jeito.
+O iPhone bloqueia apps instalados assim até você liberar.
 
-**Anote se der erro na instalação.** O texto exato do erro é um dos resultados da prova: mostra se a conta grátis aceita esse tipo de extensão.
+1. **Ligar o Modo de Desenvolvedor:**
+   - Ajustes > Privacidade e Segurança, role até o fim, toque em **Modo de Desenvolvedor** e ligue.
+   - O iPhone pede para reiniciar. Reinicie.
+   - Depois de ligar de novo, ele pergunta se quer ativar. Toque em **Ativar** e digite o código.
+   - Essa opção só aparece depois do Passo 4.
+2. **Confiar no seu Apple ID:**
+   - Ajustes > Geral > **VPN e Gerenciamento de Dispositivo**.
+   - Toque no seu e-mail e depois em **Confiar**.
 
-## Passo 4: configurar o app no iPhone
+Agora o app **Sync PC** abre normalmente.
+
+## Passo 6: configurar o app
 
 Abra o **Sync PC** e siga a tela de cima para baixo:
-1. Digite o endereço do notebook e toque em **Testar conexão**. O iOS pede permissão de **Rede Local**: toque em Permitir. Precisa ser agora, com o app aberto; em segundo plano o iOS nega sem avisar.
-2. Toque em **Permitir acesso às fotos** e escolha **Permitir Acesso Total**.
-3. Toque em **Ativar envio automático**. A foto mais recente entra na fila como primeiro teste.
 
-A janela do receptor deve mostrar "app aberto", "teste de conexão" e "envio ativado".
+1. No campo do endereço, digite **`192.168.1.10:8787`**.
+2. Toque em **Testar conexão**. O iPhone pergunta se o app pode acessar a **Rede Local**: toque em **Permitir**. Isso precisa ser feito agora, com o app aberto.
+   - Na janela do receptor, no notebook, deve aparecer uma linha nova.
+3. Toque em **Permitir acesso às fotos** e escolha **Permitir Acesso Total**. "Selecionar fotos" não serve.
+4. Toque em **Ativar envio automático**.
+   - A tela deve dizer que ativou.
+   - No receptor deve aparecer **"envio ativado"**. A sua foto mais recente entra na fila de envio do iPhone e chega quando ele decidir mandar: **"Recebido … origem: app"**. Pode ser na hora ou demorar.
 
-## Passo 5: o teste de verdade
+## Passo 7: o teste de verdade
 
-1. Feche o app: deslize para cima. **Não force o fechamento** pela lista de apps.
-2. Tire 3 ou 4 fotos com a câmera e grave um vídeo curto.
-3. Deixe o iPhone no Wi-Fi, de preferência carregando e com a tela bloqueada.
-4. Espere. O iOS decide quando roda: pode levar minutos ou horas. Sem Mac não temos o "modo de teste" que força o envio na hora.
+1. Volte para a tela inicial **arrastando de baixo para cima**. **Não feche o app** pela lista de apps abertos.
+2. Abra a câmera, tire 3 ou 4 fotos e grave um vídeo curto.
+3. Deixe o iPhone no Wi-Fi, **carregando e com a tela bloqueada**.
+4. Deixe o notebook ligado, com a janela do receptor aberta, e espere. Quem decide a hora de enviar é o iPhone. Pode levar minutos ou algumas horas.
 
-## Como ler o resultado
+## Como saber se funcionou
 
-Na janela do receptor, ou no arquivo `_local\artifacts\receptor.log`:
+Olhe a janela do receptor:
 
-| O que aparece | O que significa |
+| O que aparece | O que quer dizer |
 |---|---|
-| `iPhone (extensao): process chamado` | O iOS acordou a extensão sozinho. Anote o horário. |
-| `Recebido ... origem: extensao` | **Uma foto nova chegou com o app fechado. É o que queremos provar.** |
-| `Recebido ... origem: app` | Chegou a foto do primeiro teste, a que entrou na fila quando você ativou. |
-| `iOS perguntou sobre envio retomável` | Normal: o iOS checa antes de enviar. |
-| `iPhone (extensao): erro` | Guarde a linha inteira do registro. |
+| `Recebido ... origem: app` | A foto do teste inicial chegou. A conexão funciona. |
+| `iPhone (extensao): process chamado` | O iPhone acordou o envio sozinho. |
+| **`Recebido ... origem: extensao`** | **Deu certo: uma foto chegou sozinha, com o app fechado.** |
+| `iOS perguntou sobre envio retomável` | Normal, o iPhone checa antes de mandar. |
+| `iPhone (extensao): erro` | Algo falhou. Me mande. |
 
-As fotos ficam em `C:\dev\sync-iphone-pc\_local\backups\fotos-recebidas\AAAA\MM\`.
+As fotos que chegaram ficam em `C:\dev\sync-iphone-pc\_local\backups\fotos-recebidas\`, separadas por ano e mês.
 
-**Segundo teste:** se o iCloud Fotos estiver ligado, repita com ele desligado, ou o contrário. Há relatos de que, com o iCloud Fotos ligado, o iOS não dispara.
+**Depois, me mande:** um print da janela do receptor, ou o arquivo `C:\dev\sync-iphone-pc\_local\artifacts\receptor.log`, ou o erro exato do passo em que parou.
 
-## Resultado esperado de cada pergunta
+## Problemas comuns
 
-| Pergunta | Onde se vê |
-|---|---|
-| A conta grátis instala o app com a extensão? | Passo 3 |
-| A extensão é aceita pelo iOS? | Passo 4.3: "Envio automático ativado", sem erro |
-| O envio chega ao notebook pela rede local? | "Recebido ... origem: app" |
-| O iOS envia sozinho, com o app fechado? | "Recebido ... origem: extensao" |
-| Quanto tempo o iOS demora? | Horário da foto comparado com o horário de "Recebido" |
+- **"Testar conexão" falha:**
+  - Confira se digitou `192.168.1.10:8787` e se o iPhone está no Wi-Fi de casa, não no 4G/5G.
+  - Se ainda falhar, deixe o Wi-Fi do notebook como rede **Privada**: Configurações > Rede e Internet > Wi-Fi > nome da rede > Tipo de perfil de rede > Privada.
+- **O endereço mudou:** o roteador pode dar outro número ao notebook outro dia. Use sempre o que começa com `192.168.` na janela do receptor.
+- **Passaram 7 dias e o app não abre:** repita o Passo 4. Não perde nada.
+- **iCloud Fotos:** há relatos de que, com o iCloud Fotos ligado, o iPhone não dispara o envio sozinho. Se em algumas horas não aparecer `origem: extensao`, desligue o iCloud Fotos em Ajustes > [seu nome] > iCloud > Fotos e teste de novo.
