@@ -33,11 +33,14 @@ Se o Windows abrir uma janela perguntando se o Python pode usar a rede, marque *
 
 ## Passo 2: instalar o iTunes e o iCloud do site da Apple
 
-O Sideloadly precisa deles para enxergar o iPhone pelo cabo. **Têm que ser as versões do site da Apple, não as da Microsoft Store.** Se você já tem as da Microsoft Store, desinstale-as primeiro.
+O Sideloadly precisa deles para enxergar o iPhone pelo cabo. **Têm que ser as versões "web", não as da Microsoft Store.** Os botões do site da Apple hoje levam para a Microsoft Store, por isso use os links diretos abaixo. São os mesmos que o site do Sideloadly indica, e o arquivo vem dos servidores da própria Apple.
 
-1. iTunes: apple.com/br/itunes. Na página, procure o link de download para Windows **fora** da Microsoft Store.
-2. iCloud para Windows: o Sideloadly mostra o link certo na primeira vez que abre, se faltar.
-3. Reinicie o notebook depois de instalar.
+1. **Desinstale o iTunes da Microsoft Store**, que já está no seu notebook: Configurações > Aplicativos > Aplicativos instalados > iTunes > ⋯ > Desinstalar. Se houver iCloud da Microsoft Store, desinstale também.
+2. **iTunes (64 bits), cerca de 193 MB:** https://www.apple.com/itunes/download/win64
+   O download do `iTunes64Setup.exe` começa sozinho. Abra o arquivo e instale.
+3. **iCloud, cerca de 154 MB:** https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe
+   O download do `iCloudSetup.exe` começa sozinho. Abra o arquivo e instale. É uma versão de 2020, e é ela mesma que o Sideloadly indica. Você não precisa entrar na conta no iCloud.
+4. Reinicie o notebook.
 
 ## Passo 3: instalar o Sideloadly
 
