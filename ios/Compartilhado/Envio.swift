@@ -32,9 +32,29 @@ enum Envio {
         return c.url ?? base
     }
 
-    static func destino(base: URL, desde: Date) -> URL {
-        url(base: base, caminho: caminho,
-            consulta: [URLQueryItem(name: "desde", value: String(Int(desde.timeIntervalSince1970)))])
+    /// `chave` identifica a foto (ver `chave(_:)`). Ela viaja no destino para a
+    /// extensão saber, ao confirmar o job, qual foto foi entregue, sem depender
+    /// de `job.resource`.
+    static func destino(base: URL, desde: Date, chave: String? = nil) -> URL {
+        var consulta = [URLQueryItem(name: "desde", value: String(Int(desde.timeIntervalSince1970)))]
+        if let chave { consulta.append(URLQueryItem(name: "chave", value: chave)) }
+        return url(base: base, caminho: caminho, consulta: consulta)
+    }
+
+    /// Lê de volta a chave da foto gravada no destino por `destino(base:desde:chave:)`.
+    static func chave(deDestino destino: URL?) -> String? {
+        guard let destino,
+              let c = URLComponents(url: destino, resolvingAgainstBaseURL: false),
+              c.path == caminho,
+              let valor = c.queryItems?.first(where: { $0.name == "chave" })?.value,
+              !valor.isEmpty
+        else { return nil }
+        return valor
+    }
+
+    /// Chave de um job: a do destino; em jobs antigos, sem ela, a do recurso.
+    static func chave(_ job: PHAssetResourceUploadJob) -> String {
+        chave(deDestino: job.destination.url) ?? chave(job.resource)
     }
 
     /// Lê endereço e data de corte de um destino criado por este app.
@@ -52,7 +72,7 @@ enum Envio {
 
     static func requisicao(base: URL, desde: Date, recurso: PHAssetResource,
                            criada: Date?, origem: String) -> URLRequest {
-        var r = URLRequest(url: destino(base: base, desde: desde))
+        var r = URLRequest(url: destino(base: base, desde: desde, chave: chave(recurso)))
         r.httpMethod = "POST"
         let nome = recurso.originalFilename
             .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "sem-nome"

@@ -1,12 +1,17 @@
 """Testes do receptor: sobe o servidor numa porta livre e simula o iPhone."""
 
+import contextlib
 import hashlib
 import http.client
+import io
 import json
 import shutil
+import socket
+import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -90,6 +95,49 @@ class TesteReceptor(unittest.TestCase):
                           {"Content-Type": "application/json"})
         self.assertEqual(r.status, 200)
         self.assertEqual(self.eventos()[-1]["dados"]["evento"], "process")
+
+    def test_log_fecha_a_conexao(self):
+        r, _ = self.pedir("POST", "/log", b"{}", {"Content-Type": "application/json"})
+        self.assertEqual(r.getheader("Connection"), "close")
+
+    def esperar_evento(self, nome, segundos=5.0):
+        fim = time.monotonic() + segundos
+        while time.monotonic() < fim:
+            achados = [e for e in self.eventos() if e["evento"] == nome]
+            if achados:
+                return achados
+            time.sleep(0.05)
+        return []
+
+    def test_conexao_resetada_nao_gera_traceback(self):
+        """O iPhone derruba a conexão (RST, WinError 10054): uma linha curta, sem traceback."""
+        erros = io.StringIO()
+        with contextlib.redirect_stderr(erros):
+            s = socket.create_connection(("127.0.0.1", self.porta), timeout=5)
+            s.sendall(b"GET /saude HTTP/1.1\r\nHost: x\r\n\r\n")
+            self.assertIn(b"200", s.recv(4096))
+            # Fecha com RST enquanto o servidor espera o próximo pedido.
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+            s.close()
+            achados = self.esperar_evento("conexao-fechada")
+        self.assertEqual(len(achados), 1, "o reset deveria virar uma linha no registro")
+        self.assertEqual(achados[0]["erro"], "ConnectionResetError")
+        self.assertNotIn("Traceback", erros.getvalue())
+        r, _ = self.pedir("GET", "/saude")  # o receptor continua atendendo
+        self.assertEqual(r.status, 200)
+
+    def test_erro_inesperado_vira_uma_linha_com_detalhe(self):
+        erros = io.StringIO()
+        with contextlib.redirect_stderr(erros):
+            try:
+                raise RuntimeError("defeito de teste")
+            except RuntimeError:
+                self.servidor.handle_error(None, ("10.0.0.9", 1234))
+        ultimo = self.eventos()[-1]
+        self.assertEqual(ultimo["evento"], "erro")
+        self.assertIn("defeito de teste", ultimo["erro"])
+        self.assertIn("Traceback", ultimo["detalhe"])
+        self.assertEqual(erros.getvalue(), "")
 
 
 if __name__ == "__main__":

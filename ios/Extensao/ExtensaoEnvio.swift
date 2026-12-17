@@ -45,16 +45,42 @@ final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
         var falhasFinais = 0
         var repetidos = 0
         var criados = 0
+        var chavesDiferentes = 0
+        var exemploChaves: [String: String]?
         var sobrou = false
 
         do {
-            // 1. Confirma os jobs que terminaram (libera espaço na fila do iOS).
-            for job in Envio.jobs(.acknowledge) {
+            // 1. Repete uma vez as falhas temporárias (queda de rede, notebook
+            //    desligado). Erro definitivo não é repetido: é confirmado abaixo.
+            var repetidosAgora = Set<String>()
+            for job in Envio.jobs(.retry) {
                 if encerrando { sobrou = true; break }
+                if Self.falhaDefinitiva(job) { continue }
+                try biblioteca.performChangesAndWait {
+                    PHAssetResourceUploadJobChangeRequest(for: job)?.retry(destination: nil)
+                }
+                repetidosAgora.insert(job.localIdentifier)
+                repetidos += 1
+            }
+
+            // 2. Anota o resultado e só então confirma os jobs terminados
+            //    (a confirmação apaga o job e libera espaço na fila do iOS).
+            for job in Envio.jobs(.acknowledge) where !repetidosAgora.contains(job.localIdentifier) {
+                if encerrando { sobrou = true; break }
+                let chave = Envio.chave(job)
                 if job.state == .succeeded {
-                    estado.marcarEnviado(Envio.chave(job.resource))
+                    estado.marcarPedido(chave)
                     confirmados += 1
+                    // Diagnóstico da causa do reenvio em loop do primeiro teste.
+                    let doRecurso = Envio.chave(job.resource)
+                    if doRecurso != chave {
+                        chavesDiferentes += 1
+                        if exemploChaves == nil {
+                            exemploChaves = ["do_destino": chave, "do_recurso": doRecurso]
+                        }
+                    }
                 } else if job.state == .failed {
+                    estado.marcarFalha(chave)
                     falhasFinais += 1
                 }
                 try biblioteca.performChangesAndWait {
@@ -62,18 +88,15 @@ final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
                 }
             }
 
-            // 2. Repete as falhas temporárias.
-            for job in Envio.jobs(.retry) {
-                if encerrando { sobrou = true; break }
-                try biblioteca.performChangesAndWait {
-                    PHAssetResourceUploadJobChangeRequest(for: job)?.retry(destination: nil)
-                }
-                repetidos += 1
-            }
-
             // 3. Cria jobs para fotos e vídeos novos (desde a ativação no app).
-            let naFila = Set(Envio.jobs(.process).map { Envio.chave($0.resource) })
-            let enviados = estado.enviados
+            //    Cada foto ganha job uma única vez: a chave entra em `pedidos`
+            //    na criação, calculada do mesmo jeito que a conferência abaixo.
+            var naFila = Set<String>()
+            for job in Envio.jobs(.process) {
+                let chave = Envio.chave(job)
+                naFila.insert(chave)
+                estado.marcarPedido(chave)
+            }
             let opcoes = PHFetchOptions()
             opcoes.predicate = NSPredicate(format: "creationDate >= %@", cfg.desde as NSDate)
             opcoes.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
@@ -87,7 +110,7 @@ final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
                 }
                 for recurso in Envio.recursosParaEnviar(asset) {
                     let chave = Envio.chave(recurso)
-                    if enviados.contains(chave) || naFila.contains(chave) { continue }
+                    if naFila.contains(chave) || !estado.podeCriar(chave) { continue }
                     let pedido = Envio.requisicao(base: cfg.base, desde: cfg.desde, recurso: recurso,
                                                   criada: asset.creationDate, origem: "extensao")
                     do {
@@ -95,6 +118,7 @@ final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
                             _ = PHAssetResourceUploadJobChangeRequest.creationRequestForJob(
                                 destination: pedido, resource: recurso)
                         }
+                        estado.marcarPedido(chave)
                         criados += 1
                     } catch {
                         erroCriacao = error
@@ -112,6 +136,9 @@ final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
             extras["falhas_finais"] = falhasFinais
             extras["repetidos"] = repetidos
             extras["criados"] = criados
+            extras["pedidos_guardados"] = estado.totalPedidos
+            extras["chaves_diferentes"] = chavesDiferentes
+            if let exemploChaves { extras["exemplo_chaves"] = exemploChaves }
             extras["segundos"] = Int(Date().timeIntervalSince(inicio))
             Relato.enviarEsperando(base: cfg.base, origem: "extensao", evento: "process terminou", extras: extras)
             return (sobrou || contagem.emAndamento > 0) ? .processing : .completed
@@ -123,12 +150,37 @@ final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
             return Envio.ehLimite(error) ? .processing : .failure
         }
     }
+
+    /// Erros que a Apple manda confirmar em vez de repetir: resposta ruim do
+    /// servidor ou falta de autenticação.
+    private static func falhaDefinitiva(_ job: PHAssetResourceUploadJob) -> Bool {
+        guard let erro = job.error else { return false }
+        let e = erro as NSError
+        return e.domain == NSURLErrorDomain
+            && (e.code == NSURLErrorBadServerResponse || e.code == NSURLErrorUserAuthenticationRequired)
+    }
 }
 
 /// Estado guardado no próprio contêiner da extensão (sem App Group).
 final class EstadoExtensao {
     private let padrao = UserDefaults.standard
-    private let limiteEnviados = 20000
+    private let limitePedidos = 20000
+    /// Depois de uma falha final, espera este tempo antes de tentar a foto de novo.
+    private let esperaAposFalha: TimeInterval = 30 * 60
+
+    /// Fotos que já ganharam job (entregues ou a caminho). Nunca ganham outro,
+    /// a não ser depois de uma falha final e da espera acima.
+    private var pedidos: [String]
+    private var conjuntoPedidos: Set<String>
+    private var falhas: [String: Double]
+
+    init() {
+        pedidos = padrao.stringArray(forKey: "pedidos") ?? []
+        conjuntoPedidos = Set(pedidos)
+        falhas = (padrao.dictionary(forKey: "falhas") as? [String: Double]) ?? [:]
+    }
+
+    var totalPedidos: Int { pedidos.count }
 
     var configuracao: (base: URL, desde: Date)? {
         guard let texto = padrao.string(forKey: "base"), let base = URL(string: texto) else { return nil }
@@ -149,15 +201,30 @@ final class EstadoExtensao {
         padrao.set(maisRecente.desde.timeIntervalSince1970, forKey: "desde")
     }
 
-    var enviados: Set<String> {
-        Set(padrao.stringArray(forKey: "enviados") ?? [])
+    func podeCriar(_ chave: String) -> Bool {
+        if conjuntoPedidos.contains(chave) { return false }
+        if let quando = falhas[chave], Date().timeIntervalSince1970 - quando < esperaAposFalha { return false }
+        return true
     }
 
-    func marcarEnviado(_ chave: String) {
-        var lista = padrao.stringArray(forKey: "enviados") ?? []
-        guard !lista.contains(chave) else { return }
-        lista.append(chave)
-        if lista.count > limiteEnviados { lista.removeFirst(lista.count - limiteEnviados) }
-        padrao.set(lista, forKey: "enviados")
+    func marcarPedido(_ chave: String) {
+        if falhas.removeValue(forKey: chave) != nil { padrao.set(falhas, forKey: "falhas") }
+        guard conjuntoPedidos.insert(chave).inserted else { return }
+        pedidos.append(chave)
+        if pedidos.count > limitePedidos {
+            pedidos.removeFirst(pedidos.count - limitePedidos)
+            conjuntoPedidos = Set(pedidos)
+        }
+        padrao.set(pedidos, forKey: "pedidos")
+    }
+
+    /// Falha final: libera a foto para uma nova tentativa, mas só depois da espera.
+    func marcarFalha(_ chave: String) {
+        if conjuntoPedidos.remove(chave) != nil {
+            pedidos.removeAll { $0 == chave }
+            padrao.set(pedidos, forKey: "pedidos")
+        }
+        falhas[chave] = Date().timeIntervalSince1970
+        padrao.set(falhas, forKey: "falhas")
     }
 }

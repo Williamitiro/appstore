@@ -21,6 +21,7 @@ import re
 import socket
 import sys
 import threading
+import traceback
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -185,7 +186,10 @@ class Receptor(BaseHTTPRequestHandler):
         origem = dados.get("origem", "?") if isinstance(dados, dict) else "?"
         texto = dados.get("evento", "") if isinstance(dados, dict) else ""
         self.registro.anotar("log-iphone", f"iPhone ({origem}): {texto}", ip=self.client_address[0], dados=dados)
-        self._responder(200, {"ok": True})
+        # Fecha a conexão depois de cada linha de registro: a extensão do iPhone
+        # é encerrada logo em seguida e derrubaria uma conexão deixada aberta.
+        self.close_connection = True
+        self._responder(200, {"ok": True}, {"Connection": "close"})
 
     def _receber_arquivo(self):
         h = self.headers
@@ -254,10 +258,33 @@ class Receptor(BaseHTTPRequestHandler):
         )
 
 
+class Servidor(ThreadingHTTPServer):
+    """Não despeja traceback na tela quando o iPhone fecha a conexão."""
+
+    registro: Registro
+
+    def handle_error(self, request, client_address):
+        erro = sys.exc_info()[1]
+        ip = client_address[0] if client_address else "?"
+        if isinstance(erro, (ConnectionError, TimeoutError)):
+            # Normal: o iOS encerra a extensão e a conexão ociosa cai junto
+            # (no Windows, WinError 10054). Nenhum arquivo se perde por isso.
+            self.registro.anotar(
+                "conexao-fechada", f"O iPhone ({ip}) fechou a conexão (normal)",
+                ip=ip, erro=type(erro).__name__,
+            )
+            return
+        self.registro.anotar(
+            "erro", f"Erro inesperado ao atender {ip}: {type(erro).__name__}: {erro}",
+            ip=ip, erro=f"{type(erro).__name__}: {erro}", detalhe=traceback.format_exc(),
+        )
+
+
 def criar_servidor(porta: int, pasta: Path, registro: Registro, endereco: str = "0.0.0.0") -> ThreadingHTTPServer:
     pasta.mkdir(parents=True, exist_ok=True)
     classe = type("ReceptorConfigurado", (Receptor,), {"pasta": pasta, "registro": registro})
-    servidor = ThreadingHTTPServer((endereco, porta), classe)
+    servidor = Servidor((endereco, porta), classe)
+    servidor.registro = registro
     servidor.daemon_threads = True
     return servidor
 
