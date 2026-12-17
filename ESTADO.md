@@ -4,13 +4,16 @@
 
 ## Onde parou
 
-- Prova técnica montada: receptor no Windows, app mínimo e extensão de envio em segundo plano, e compilação grátis no GitHub Actions.
-- O receptor passou nos 7 testes locais e num teste real por HTTP no notebook.
-- O app do iPhone não foi testado no aparelho.
+- **Receptor do Windows:** passou nos 7 testes locais e num teste real por HTTP no notebook.
+- **App e extensão do iPhone:** **compilados com sucesso** no GitHub Actions (repositório `Williamitiro/appstore`, execução 50128256273).
+  - A extensão está em `SyncPC.app/Extensions/EnvioFotos.appex`, com o ponto `com.apple.photos.background-upload`.
+  - O `.ipa`, sem assinatura (90 KB), foi baixado em `_local\artifacts\SyncPC.ipa`.
+- **iOS mínimo: 26.5.** Na primeira compilação, `fetchJobs(action: .process)` exigiu 26.5 e `creationRequestForJob` exigiu 26.4.
+- Nada foi testado no iPhone ainda.
 
 ## Próximo passo
 
-O dono segue o [roteiro de teste](docs/roteiro-de-teste.md) no iPhone e traz o registro do receptor.
+O dono segue o [roteiro de teste](docs/roteiro-de-teste.md) a partir do passo 1 e traz o registro do receptor (`_local\artifacts\receptor.log`). O `.ipa` já está baixado, então o passo 2 pode ser pulado.
 
 ## Perguntas abertas, só respondidas no aparelho
 
