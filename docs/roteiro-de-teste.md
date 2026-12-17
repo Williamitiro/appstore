@@ -6,7 +6,7 @@
 
 ## Antes de começar
 
-- **iPhone com iOS 26.1 ou mais novo.** Veja em Ajustes > Geral > Sobre > Versão do iOS. Se for mais antigo, atualize antes.
+- **iPhone com iOS 26.5 ou mais novo.** Veja em Ajustes > Geral > Sobre > Versão do iOS. Se for mais antigo, atualize antes.
 - **iPhone e notebook no mesmo Wi-Fi.**
 - **Python no notebook:** já está instalado (3.12).
 - **iTunes baixado do site da Apple** (apple.com/itunes), não o da Microsoft Store. O Sideloadly precisa dele para enxergar o iPhone pelo cabo.

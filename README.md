@@ -12,7 +12,7 @@ A pesquisa que justifica o projeto está na Central de Inteligência: `pesquisas
 |---|---|
 | `receptor/` | Programa do notebook (Python, só biblioteca padrão). Recebe as fotos, grava em `_local\backups\fotos-recebidas\AAAA\MM\` e anota tudo em `_local\artifacts\receptor.log`. |
 | `ios/App/` | App mínimo do iPhone (SwiftUI): endereço do notebook, permissões, ativar o envio e ver a fila do iOS. |
-| `ios/Extensao/` | Extensão que o iOS acorda em segundo plano para enviar fotos novas (API `PHBackgroundResourceUploadExtension`, iOS 26.1+). |
+| `ios/Extensao/` | Extensão que o iOS acorda em segundo plano para enviar fotos novas (API `PHBackgroundResourceUploadExtension`; o app exige iOS 26.5+). |
 | `ios/Compartilhado/` | Código usado pelo app e pela extensão. |
 | `ios/project.yml` | Definição do projeto. O XcodeGen gera o `.xcodeproj` na nuvem. |
 | `.github/workflows/ios.yml` | Compila o app numa máquina macOS grátis do GitHub, sem assinatura, e gera o `SyncPC.ipa`. |

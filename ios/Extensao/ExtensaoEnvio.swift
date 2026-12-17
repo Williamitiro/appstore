@@ -5,7 +5,7 @@ import Photos
 /// Extensão que o iOS acorda em segundo plano para enviar fotos ao notebook.
 /// API do iOS 26.1 (PHBackgroundResourceUploadExtension). No iOS 27 ela está
 /// marcada como obsoleta, mas continua funcionando; escolhida porque compila
-/// com o Xcode 26 das máquinas grátis do GitHub e roda em iOS 26.1 ou mais novo.
+/// com o Xcode 26 das máquinas grátis do GitHub e roda em iOS 26.5 ou mais novo (fetchJobs(action: .process) e creationRequestForJob exigem 26.4/26.5).
 @main
 final class ExtensaoEnvio: PHBackgroundResourceUploadExtension {
     private let trava = NSLock()

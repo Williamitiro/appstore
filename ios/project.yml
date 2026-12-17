@@ -4,7 +4,7 @@ name: SyncPC
 options:
   bundleIdPrefix: io.github.williamitiro
   deploymentTarget:
-    iOS: "26.1"
+    iOS: "26.5"
   createIntermediateGroups: true
 
 settings:
