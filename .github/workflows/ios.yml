@@ -1,0 +1,72 @@
+# Compila o app do iPhone numa máquina macOS grátis do GitHub, SEM assinatura.
+# O .ipa sai como artefato; a assinatura com o Apple ID grátis é feita no
+# Windows pelo Sideloadly ou pelo Impactor, na hora de instalar.
+name: ios
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Escolher Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar projeto
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Compilar (sem assinatura)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SyncPC.xcodeproj \
+            -scheme SyncPC \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Conferir a extensão dentro do app
+        working-directory: ios
+        run: |
+          APP=build/Build/Products/Release-iphoneos/SyncPC.app
+          find "$APP" -maxdepth 2 -name "*.appex"
+          test -d "$APP/Extensions/EnvioFotos.appex"
+          plutil -p "$APP/Extensions/EnvioFotos.appex/Info.plist" | grep -E "EXExtensionPointIdentifier|BackgroundUploadURLBase"
+
+      - name: Empacotar .ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SyncPC.app Payload/
+          zip -qry SyncPC.ipa Payload
+          ls -lh SyncPC.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SyncPC-ipa
+          path: ios/SyncPC.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: ios/build.log
+          retention-days: 7

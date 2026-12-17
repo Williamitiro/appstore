@@ -1,0 +1,7 @@
+_local/
+__pycache__/
+*.pyc
+ios/*.xcodeproj/
+ios/build/
+*.ipa
+.DS_Store

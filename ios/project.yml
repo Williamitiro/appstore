@@ -1,0 +1,77 @@
+# Projeto Xcode gerado pelo XcodeGen na máquina macOS do GitHub Actions.
+# Ninguém edita .xcodeproj à mão: ele nem entra no Git.
+name: SyncPC
+options:
+  bundleIdPrefix: io.github.williamitiro
+  deploymentTarget:
+    iOS: "26.1"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: NO
+
+schemes:
+  SyncPC:
+    build:
+      targets:
+        SyncPC: all
+
+targets:
+  SyncPC:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Compartilhado
+    dependencies:
+      - target: EnvioFotos
+        embed: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Sync PC
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSPhotoLibraryUsageDescription: Para enviar suas fotos e vídeos ao seu notebook. Escolha Permitir Acesso Total.
+        NSLocalNetworkUsageDescription: Para encontrar e enviar fotos ao seu notebook na rede Wi-Fi de casa.
+        # Prova técnica: HTTP liberado para o IP do notebook. Para a App Store,
+        # restringir a faixas da rede local.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.williamitiro.syncpc
+
+  EnvioFotos:
+    type: extensionkit-extension
+    platform: iOS
+    sources:
+      - path: Extensao
+      - path: Compartilhado
+    info:
+      path: Extensao/Info.plist
+      properties:
+        CFBundleDisplayName: Envio de fotos
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.photos.background-upload
+        # Exigido pela Apple "para validação de acesso à rede". O Nextcloud e o
+        # Umbrel usam um endereço fixo aqui e enviam para outro; o Umbrel registra
+        # um teste em iPhone real (iOS 26.6.1) que confirma isso.
+        BackgroundUploadURLBase: https://www.apple.com
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.williamitiro.syncpc.envio
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
