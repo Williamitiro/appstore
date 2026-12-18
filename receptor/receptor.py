@@ -1,13 +1,17 @@
-"""Receptor do notebook para a prova de sincronização iPhone -> PC.
+"""Receptor do notebook para a prova de sincronização iPhone <-> PC.
 
 Recebe as fotos que o iPhone envia (pelo app ou pela extensão de envio em
 segundo plano do iOS), grava numa pasta e anota tudo num registro, para
 sabermos quando o iOS disparou o envio e o que chegou.
 
+Também mostra uma pasta do notebook ao iPhone (só leitura): a extensão de
+arquivos do app lista e baixa o que estiver nela, e ela aparece no app
+Arquivos do iPhone.
+
 Só usa a biblioteca padrão do Python 3.10+. Uso:
 
     python receptor\\receptor.py
-    python receptor\\receptor.py --porta 8787 --pasta D:\\Fotos
+    python receptor\\receptor.py --porta 8787 --pasta D:\\Fotos --compartilhar D:\\ParaOiPhone
 """
 
 from __future__ import annotations
@@ -27,9 +31,10 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSAO = "0.1.0"
+VERSAO = "0.2.0"
 RAIZ_REPO = Path(__file__).resolve().parent.parent
 PASTA_PADRAO = RAIZ_REPO / "_local" / "backups" / "fotos-recebidas"
+COMPARTILHADA_PADRAO = RAIZ_REPO / "_local" / "backups" / "para-o-iphone"
 REGISTRO_PADRAO = RAIZ_REPO / "_local" / "artifacts" / "receptor.log"
 BLOCO = 1024 * 1024
 LIMITE_LOG = 64 * 1024
@@ -85,6 +90,7 @@ class Receptor(BaseHTTPRequestHandler):
 
     # Preenchidos por criar_servidor().
     pasta: Path
+    compartilhada: Path
     registro: Registro
 
     # --- utilidades -------------------------------------------------------
@@ -143,7 +149,11 @@ class Receptor(BaseHTTPRequestHandler):
     # --- rotas ------------------------------------------------------------
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/saude":
+        rota = self.path.split("?")[0]
+        if rota.startswith("/pasta/"):
+            self._pasta(rota)
+            return
+        if rota == "/saude":
             self.registro.anotar(
                 "saude", f"Teste de conexão de {self.client_address[0]}",
                 ip=self.client_address[0], cabecalhos=self._cabecalhos(),
@@ -151,6 +161,75 @@ class Receptor(BaseHTTPRequestHandler):
             self._responder(200, {"ok": True, "nome": socket.gethostname(), "versao": VERSAO})
             return
         self._responder(404, {"ok": False, "erro": "rota inexistente"})
+
+    # --- pasta compartilhada (PC -> iPhone, só leitura) --------------------
+
+    def _caminho_pedido(self) -> tuple[str, Path] | None:
+        """Lê ?caminho= e garante que ele fica dentro da pasta compartilhada."""
+        consulta = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        relativo = (consulta.get("caminho") or [""])[0].replace("\\", "/").strip("/")
+        raiz = self.compartilhada.resolve()
+        alvo = (raiz / relativo).resolve() if relativo else raiz
+        if alvo != raiz and raiz not in alvo.parents:
+            return None
+        if any(parte.startswith(".") for parte in Path(relativo).parts):
+            return None
+        return relativo, alvo
+
+    def _descrever(self, caminho: Path) -> dict:
+        info = caminho.stat()
+        return {
+            "nome": caminho.name,
+            "caminho": caminho.relative_to(self.compartilhada.resolve()).as_posix(),
+            "pasta": caminho.is_dir(),
+            "tamanho": 0 if caminho.is_dir() else info.st_size,
+            "modificado": round(info.st_mtime, 3),
+        }
+
+    def _pasta(self, rota: str):
+        pedido = self._caminho_pedido()
+        if pedido is None:
+            self._responder(403, {"ok": False, "erro": "caminho fora da pasta compartilhada"})
+            return
+        relativo, alvo = pedido
+        if not alvo.exists():
+            self._responder(404, {"ok": False, "erro": "não existe"})
+            return
+        if rota == "/pasta/lista":
+            if not alvo.is_dir():
+                self._responder(400, {"ok": False, "erro": "não é pasta"})
+                return
+            itens = [
+                self._descrever(filho) for filho in sorted(alvo.iterdir(), key=lambda c: c.name.lower())
+                if not filho.name.startswith(".") and (filho.is_dir() or filho.is_file())
+            ]
+            self.registro.anotar(
+                "pasta-lista", f"iPhone listou a pasta /{relativo} ({len(itens)} itens)",
+                ip=self.client_address[0], caminho=relativo, itens=len(itens),
+            )
+            self._responder(200, {"ok": True, "itens": itens})
+        elif rota == "/pasta/item":
+            self._responder(200, {"ok": True, "item": self._descrever(alvo)})
+        elif rota == "/pasta/arquivo":
+            if not alvo.is_file():
+                self._responder(400, {"ok": False, "erro": "não é arquivo"})
+                return
+            tamanho = alvo.stat().st_size
+            inicio = dt.datetime.now()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(tamanho))
+            self.end_headers()
+            with alvo.open("rb") as f:
+                while pedaco := f.read(BLOCO):
+                    self.wfile.write(pedaco)
+            segundos = (dt.datetime.now() - inicio).total_seconds()
+            self.registro.anotar(
+                "pasta-arquivo", f"iPhone baixou /{relativo} ({tamanho/1e6:.2f} MB, {segundos:.1f} s)",
+                ip=self.client_address[0], caminho=relativo, bytes=tamanho, segundos=round(segundos, 2),
+            )
+        else:
+            self._responder(404, {"ok": False, "erro": "rota inexistente"})
 
     def do_OPTIONS(self):
         # O iOS pergunta se o servidor aceita envio retomável. Não aceitamos:
@@ -280,9 +359,13 @@ class Servidor(ThreadingHTTPServer):
         )
 
 
-def criar_servidor(porta: int, pasta: Path, registro: Registro, endereco: str = "0.0.0.0") -> ThreadingHTTPServer:
+def criar_servidor(porta: int, pasta: Path, registro: Registro, endereco: str = "0.0.0.0",
+                   compartilhada: Path | None = None) -> ThreadingHTTPServer:
     pasta.mkdir(parents=True, exist_ok=True)
-    classe = type("ReceptorConfigurado", (Receptor,), {"pasta": pasta, "registro": registro})
+    compartilhada = compartilhada or pasta.parent / "para-o-iphone"
+    compartilhada.mkdir(parents=True, exist_ok=True)
+    classe = type("ReceptorConfigurado", (Receptor,),
+                  {"pasta": pasta, "compartilhada": compartilhada, "registro": registro})
     servidor = Servidor((endereco, porta), classe)
     servidor.registro = registro
     servidor.daemon_threads = True
@@ -309,15 +392,18 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Receptor de fotos do iPhone (prova técnica).")
     p.add_argument("--porta", type=int, default=8787)
     p.add_argument("--pasta", type=Path, default=PASTA_PADRAO, help="onde gravar as fotos")
+    p.add_argument("--compartilhar", type=Path, default=COMPARTILHADA_PADRAO,
+                   help="pasta do notebook que aparece no app Arquivos do iPhone (só leitura)")
     p.add_argument("--registro", type=Path, default=REGISTRO_PADRAO, help="arquivo de registro (JSON por linha)")
     a = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     registro = Registro(a.registro)
-    servidor = criar_servidor(a.porta, a.pasta, registro)
+    servidor = criar_servidor(a.porta, a.pasta, registro, compartilhada=a.compartilhar)
     print(f"Receptor {VERSAO} ligado na porta {a.porta}.")
     print(f"Fotos em:    {a.pasta}")
+    print(f"Para o iPhone (aparece no app Arquivos): {a.compartilhar}")
     print(f"Registro em: {a.registro}")
     ips = ips_locais()
     if ips:

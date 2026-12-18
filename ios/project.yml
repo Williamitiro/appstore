@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     GENERATE_INFOPLIST_FILE: NO
@@ -30,6 +30,8 @@ targets:
       - path: Compartilhado
     dependencies:
       - target: EnvioFotos
+        embed: true
+      - target: PastaPC
         embed: true
     info:
       path: App/Info.plist
@@ -73,5 +75,31 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.williamitiro.syncpc.envio
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+
+  # Extensão de arquivos (File Provider): a pasta compartilhada do notebook
+  # aparece no app Arquivos do iPhone. Sem App Group: o endereço do notebook
+  # vai no identificador do domínio criado pelo app.
+  PastaPC:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PastaPC
+    info:
+      path: PastaPC/Info.plist
+      properties:
+        CFBundleDisplayName: Notebook
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ExtensaoPastaPC
+          NSExtensionFileProviderSupportsEnumeration: true
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.williamitiro.syncpc.pasta
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES

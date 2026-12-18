@@ -49,6 +49,8 @@ jobs:
           find "$APP" -maxdepth 2 -name "*.appex"
           test -d "$APP/Extensions/EnvioFotos.appex"
           plutil -p "$APP/Extensions/EnvioFotos.appex/Info.plist" | grep -E "EXExtensionPointIdentifier|BackgroundUploadURLBase"
+          test -d "$APP/PlugIns/PastaPC.appex"
+          plutil -p "$APP/PlugIns/PastaPC.appex/Info.plist" | grep -E "NSExtensionPointIdentifier|NSExtensionPrincipalClass"
 
       - name: Empacotar .ipa
         working-directory: ios

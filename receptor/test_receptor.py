@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -138,6 +139,47 @@ class TesteReceptor(unittest.TestCase):
         self.assertIn("defeito de teste", ultimo["erro"])
         self.assertIn("Traceback", ultimo["detalhe"])
         self.assertEqual(erros.getvalue(), "")
+
+
+    # --- pasta compartilhada (PC -> iPhone) ---------------------------------
+
+    def preparar_pasta(self):
+        raiz = self.tmp / "para-o-iphone"
+        (raiz / "Documentos").mkdir(parents=True)
+        (raiz / "Documentos" / "contrato.pdf").write_bytes(b"%PDF-1.7 teste")
+        (raiz / "ação.txt").write_text("olá", encoding="utf-8")
+        (raiz / ".oculto").write_text("x", encoding="utf-8")
+        return raiz
+
+    def test_pasta_lista_raiz_e_subpasta(self):
+        self.preparar_pasta()
+        r, dados = self.pedir("GET", "/pasta/lista")
+        self.assertEqual(r.status, 200)
+        itens = json.loads(dados)["itens"]
+        self.assertEqual([i["nome"] for i in itens], ["ação.txt", "Documentos"])
+        self.assertTrue(itens[1]["pasta"])
+        r, dados = self.pedir("GET", "/pasta/lista?caminho=Documentos")
+        item = json.loads(dados)["itens"][0]
+        self.assertEqual(item["caminho"], "Documentos/contrato.pdf")
+        self.assertEqual(item["tamanho"], len(b"%PDF-1.7 teste"))
+
+    def test_pasta_baixa_arquivo_e_item(self):
+        self.preparar_pasta()
+        r, dados = self.pedir("GET", "/pasta/arquivo?caminho=Documentos/contrato.pdf")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(dados, b"%PDF-1.7 teste")
+        r, dados = self.pedir("GET", "/pasta/item?caminho=" + urllib.parse.quote("ação.txt"))
+        self.assertEqual(json.loads(dados)["item"]["nome"], "ação.txt")
+        self.assertIn("pasta-arquivo", [e["evento"] for e in self.eventos()])
+
+    def test_pasta_recusa_sair_da_raiz_e_oculto(self):
+        self.preparar_pasta()
+        (self.tmp / "segredo.txt").write_text("não", encoding="utf-8")
+        for caminho in ("../segredo.txt", "..%2Fsegredo.txt", ".oculto", "Documentos/../../segredo.txt"):
+            r, _ = self.pedir("GET", "/pasta/arquivo?caminho=" + caminho)
+            self.assertIn(r.status, (403, 404), caminho)
+        r, _ = self.pedir("GET", "/pasta/arquivo?caminho=nao-existe.pdf")
+        self.assertEqual(r.status, 404)
 
 
 if __name__ == "__main__":

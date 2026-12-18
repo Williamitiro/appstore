@@ -1,3 +1,4 @@
+import FileProvider
 import Photos
 import SwiftUI
 
@@ -17,6 +18,7 @@ final class Modelo: ObservableObject {
     @Published var extensaoAtiva = false
     @Published var contagem = Contagem()
     @Published var ocupado = false
+    @Published var pasta = "não adicionada"
 
     var base: URL? { Envio.base(deTexto: endereco) }
 
@@ -113,6 +115,43 @@ final class Modelo: ObservableObject {
         atualizar()
     }
 
+    /// Cria o "local" Notebook no app Arquivos. O identificador do domínio leva
+    /// o endereço do notebook até a extensão de arquivos (sem App Group).
+    func mostrarPasta() async {
+        guard let base, let host = base.host else { mensagem = "Teste a conexão primeiro."; return }
+        let endereco = base.port.map { "\(host):\($0)" } ?? host
+        let dominio = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier(rawValue: endereco),
+                                           displayName: "Notebook (\(host))")
+        ocupado = true
+        defer { ocupado = false }
+        do {
+            for antigo in try await NSFileProviderManager.domains() where antigo.identifier != dominio.identifier {
+                try await NSFileProviderManager.remove(antigo)
+            }
+            try await NSFileProviderManager.add(dominio)
+            NSFileProviderManager(for: dominio)?.signalEnumerator(for: .workingSet) { _ in }
+            pasta = "adicionada"
+            mensagem = "Pronto. Abra o app Arquivos, toque em Navegar e procure \"Notebook (\(host))\" em Locais."
+            await Relato.enviar(base: base, origem: "app", evento: "pasta adicionada ao app Arquivos")
+        } catch {
+            let e = error as NSError
+            pasta = "falhou"
+            mensagem = "O iOS recusou a pasta do notebook: \(e.domain) \(e.code) \(e.localizedDescription)"
+            await Relato.enviar(base: base, origem: "app", evento: "pasta falhou",
+                                extras: ["dominio": e.domain, "codigo": e.code, "descricao": e.localizedDescription])
+        }
+    }
+
+    func removerPasta() async {
+        do {
+            try await NSFileProviderManager.removeAllDomains()
+            pasta = "removida"
+            mensagem = "A pasta do notebook saiu do app Arquivos."
+        } catch {
+            mensagem = "Não consegui remover: \(error.localizedDescription)"
+        }
+    }
+
     func relatarAbertura() async {
         guard let base else { return }
         var extras = contagem.dicionario
@@ -144,6 +183,11 @@ struct TelaPrincipal: View {
                     LabeledContent("Extensão", value: m.extensaoAtiva ? "ativada" : "desativada")
                     Button("Ativar envio automático") { Task { await m.ativar() } }
                     Button("Desativar", role: .destructive) { Task { await m.desativar() } }
+                }
+                Section("4. Pasta do notebook no app Arquivos") {
+                    LabeledContent("Pasta", value: m.pasta)
+                    Button("Mostrar no app Arquivos") { Task { await m.mostrarPasta() } }
+                    Button("Remover do app Arquivos", role: .destructive) { Task { await m.removerPasta() } }
                 }
                 Section("Fila do iOS") {
                     LabeledContent("Na fila", value: "\(m.contagem.registrados)")
