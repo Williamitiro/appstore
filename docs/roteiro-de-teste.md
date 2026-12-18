@@ -118,3 +118,32 @@ As fotos que chegaram ficam em `C:\dev\sync-iphone-pc\_local\backups\fotos-receb
 - **O endereço mudou:** o roteador pode dar outro número ao notebook outro dia. Use sempre o que começa com `192.168.` na janela do receptor.
 - **Passaram 7 dias e o app não abre:** repita o Passo 4. Não perde nada.
 - **iCloud Fotos:** há relatos de que, com o iCloud Fotos ligado, o iPhone não dispara o envio sozinho. Se em algumas horas não aparecer `origem: extensao`, desligue o iCloud Fotos em Ajustes > [seu nome] > iCloud > Fotos e teste de novo.
+
+## Teste 2: pasta do notebook no app Arquivos do iPhone
+
+**O que testa:** se o iPhone mostra uma pasta do notebook dentro do app **Arquivos**, para você abrir e salvar no iPhone o que estiver lá (PDF, planilha, vídeo). É o caminho do PC para o iPhone. Nesta versão a pasta é **só leitura**: dá para abrir e copiar arquivos dela, mas não para apagar ou mandar arquivos para ela pelo iPhone.
+
+**Qual pasta:** `C:\dev\sync-iphone-pc\_local\backups\para-o-iphone`. Já deixei um arquivo de teste nela, `teste-do-notebook.txt`. Ponha ali o que quiser ver no iPhone, por exemplo um PDF.
+
+1. **Atualize o receptor:** na janela dele aperte **Ctrl+C** e rode de novo:
+   ```powershell
+   python C:\dev\sync-iphone-pc\receptor\receptor.py
+   ```
+   Ele deve mostrar a linha "Para o iPhone (aparece no app Arquivos): …".
+2. **Instale o app novo** pelo Sideloadly, igual da outra vez: arraste `C:\dev\sync-iphone-pc\_local\artifacts\SyncPC.ipa`, confira o Apple ID e clique em **Start**. Não precisa apagar o app antigo.
+3. **Abra o Sync PC**, confira se o endereço é o do notebook (`192.168.1.10:8787`) e toque em **Testar conexão**.
+4. Na seção **"4. Pasta do notebook no app Arquivos"**, toque em **Mostrar no app Arquivos**.
+5. **Abra o app Arquivos** do iPhone, toque em **Navegar** e procure **"Notebook (192.168.1.10)"** em **Locais**. Se não aparecer, toque nos três pontinhos (⋯) no alto, depois em **Editar**, e ligue o **Notebook**.
+6. Abra a pasta e toque no `teste-do-notebook.txt`.
+
+**Como saber se deu certo:**
+
+| Na janela do receptor | O que quer dizer |
+|---|---|
+| `iPhone (app): pasta adicionada ao app Arquivos` | O iOS aceitou a pasta |
+| `iPhone (pasta): extensão de arquivos carregada` | A extensão de arquivos rodou |
+| `iPhone listou a pasta /` | O app Arquivos leu a pasta do notebook |
+| **`iPhone baixou /teste-do-notebook.txt`** | **Funcionou: o arquivo foi do PC para o iPhone** |
+| `iPhone (app): pasta falhou` ou `iPhone (pasta): pedido falhou` | Algo falhou. Me mande a linha e o print da tela do app |
+
+**Limites conhecidos desta versão:** só leitura; um arquivo apagado no notebook pode continuar aparecendo no iPhone até você remover e adicionar a pasta de novo; só funciona na mesma rede Wi-Fi do notebook.
