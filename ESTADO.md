@@ -1,8 +1,22 @@
 # Estado
 
-**Atualizado em 2026-12-17 (noite).**
+**Atualizado em 2026-12-18.**
 
 ## Onde parou
+
+- **Fotos automáticas: provado no iPhone 14 Pro Max, iOS 27.3** (17/12). 14 arquivos chegaram com o app fechado, de 1,5 a 4,5 min depois de tirados (Live Photo = HEIC + MOV). O loop de reenvio foi corrigido e confirmado no aparelho: o iOS 27.3 devolve `job.resource` vazio na confirmação (`do_recurso: "|0"`), por isso a chave passou a viajar no destino.
+- **Novo (18/12, não testado no aparelho): pasta do notebook no app Arquivos.**
+  - Receptor 0.2.0 serve a pasta `_local\backups\para-o-iphone` (opção `--compartilhar`), só leitura, nas rotas `/pasta/lista`, `/pasta/item` e `/pasta/arquivo`, com proteção contra sair da pasta. 13 testes passando.
+  - App 0.2.0 ganhou a extensão `PastaPC` (File Provider replicado) e o botão "Mostrar no app Arquivos". O endereço do notebook vai no identificador do domínio, sem App Group.
+  - Compilação verde, execução 50298321663 (commit `566ade7`). O `.ipa` (151 KB) está em `_local\artifacts\SyncPC.ipa`.
+  - Pergunta em aberto: se o iOS aceita o File Provider sem `NSExtensionFileProviderDocumentGroup` (App Group) e se o Sideloadly o assina com a conta grátis.
+
+## Próximo passo
+
+O dono faz o **Teste 2** do [roteiro](docs/roteiro-de-teste.md): reinstala o `.ipa`, reinicia o receptor, toca em "Mostrar no app Arquivos" e abre `teste-do-notebook.txt` pelo app Arquivos. Se o iOS recusar a pasta, o erro aparece no app e no registro (`pasta falhou`); a próxima tentativa é com App Group e assinatura ad hoc.
+
+## Histórico do teste de 17/12
+
 
 - **A prova principal funcionou no iPhone real** (teste de 17/12, 20:16 a 20:21, registro em `_local\artifacts\receptor.log`):
   - a conta grátis (Sideloadly) instalou o app com a extensão;
